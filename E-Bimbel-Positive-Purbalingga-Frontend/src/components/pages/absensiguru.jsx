@@ -93,17 +93,28 @@ export default function AbsensiGuru() {
   const [loadingStudents, setLoadingStudents] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isCreatingSession, setIsCreatingSession] = useState(false);
+  const [isClosingSession, setIsClosingSession] = useState(false);
+  const [startTimeInput, setStartTimeInput] = useState("");
+  const [endTimeInput, setEndTimeInput] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
   const [hasChanges, setHasChanges] = useState(false);
   const day = useMemo(() => getDayName(date), [date]);
-  const sessionType = learningMode === "offline" ? "offline" : "online_virtual";
+  const sessionType =
+    learningMode === "offline"
+      ? "offline"
+      : learningMode === "online_mandiri"
+        ? "online_mandiri"
+        : "online_virtual";
+  const studentQueryMode = learningMode === "offline" ? "offline" : "online";
+  const isManualMode = learningMode !== "online_mandiri";
   const isBusy =
     loadingClasses ||
     loadingSessions ||
     loadingStudents ||
     isSubmitting ||
-    isCreatingSession;
+    isCreatingSession ||
+    isClosingSession;
 
   // ----------------------------------------------------
   // HELPER: RESET DATA SISWA YANG DITAMPILKAN
@@ -342,10 +353,20 @@ export default function AbsensiGuru() {
       return;
     }
 
+    if ((startTimeInput && !endTimeInput) || (!startTimeInput && endTimeInput)) {
+      alert("Jam mulai dan jam selesai harus diisi bersamaan, atau kosongkan keduanya.");
+      return;
+    }
+
+    const modeLabel =
+      learningMode === "offline"
+        ? "Offline"
+        : learningMode === "online_mandiri"
+          ? "Online Mandiri (Pre-Test)"
+          : "Online Tatap Muka Virtual";
+
     const confirmed = window.confirm(
-      `Buat sesi ${
-        learningMode === "offline" ? "Offline" : "Online Tatap Muka Virtual"
-      } pada ${day}, ${date}?`,
+      `Buat sesi ${modeLabel} pada ${day}, ${date}?`,
     );
 
     if (!confirmed) return;
@@ -355,15 +376,21 @@ export default function AbsensiGuru() {
     setSuccessMessage("");
 
     try {
-      const response = await api.post(
-        `/teacher/attendance/classes/${selectedClass}/sessions`,
-        {
-          session_date: date,
-          session_type: sessionType,
-          starts_at: null,
-          ends_at: null,
-        },
-      );
+      const response =
+        learningMode === "online_mandiri"
+          ? await api.post("/teacher/tryouts/online-sessions", {
+              course_id: selectedClass,
+              session_date: date,
+            })
+          : await api.post(
+              `/teacher/attendance/classes/${selectedClass}/sessions`,
+              {
+                session_date: date,
+                session_type: sessionType,
+                starts_at: startTimeInput ? `${date} ${startTimeInput}:00` : null,
+                ends_at: endTimeInput ? `${date} ${endTimeInput}:00` : null,
+              },
+            );
 
       const newSession = response.data?.data;
 
@@ -432,7 +459,7 @@ export default function AbsensiGuru() {
       const [studentsResponse, recapResponse] = await Promise.all([
         api.get(`/teacher/attendance/classes/${selectedClass}/students`, {
           params: {
-            mode: learningMode,
+            mode: studentQueryMode,
             session_id: selectedSessionId,
           },
         }),
@@ -553,7 +580,7 @@ export default function AbsensiGuru() {
       const [studentsResponse, recapResponse] = await Promise.all([
         api.get(`/teacher/attendance/classes/${selectedClass}/students`, {
           params: {
-            mode: learningMode,
+            mode: studentQueryMode,
             session_id: selectedSessionId,
           },
         }),
@@ -612,7 +639,7 @@ export default function AbsensiGuru() {
         </div>
 
         {/* PILIH MODE */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-8">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8">
           <button
             type="button"
             onClick={() => handleModeChange("offline")}
@@ -659,11 +686,39 @@ export default function AbsensiGuru() {
                 }
               />
 
-              <span className="font-bold text-gray-800">Kelas Online</span>
+              <span className="font-bold text-gray-800">Online Virtual</span>
             </div>
 
             <p className="text-xs text-gray-500">
               Presensi manual untuk tatap muka virtual.
+            </p>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleModeChange("online_mandiri")}
+            disabled={isBusy}
+            className={`p-5 rounded-2xl border-2 text-left transition-all ${
+              learningMode === "online_mandiri"
+                ? "border-[#74151e] bg-red-50 shadow-sm"
+                : "border-gray-200 bg-white hover:border-gray-300"
+            } disabled:opacity-60`}
+          >
+            <div className="flex items-center gap-3 mb-2">
+              <ClipboardList
+                size={24}
+                className={
+                  learningMode === "online_mandiri"
+                    ? "text-[#74151e]"
+                    : "text-gray-400"
+                }
+              />
+
+              <span className="font-bold text-gray-800">Online Mandiri</span>
+            </div>
+
+            <p className="text-xs text-gray-500">
+              Pantau absensi otomatis Pre-Test, check-in guru, dan tutup sesi.
             </p>
           </button>
         </div>
@@ -790,26 +845,59 @@ export default function AbsensiGuru() {
                   <option key={session.id} value={String(session.id)}>
                     {session.session_type === "offline"
                       ? "Offline"
-                      : "Online Virtual"}{" "}
+                      : session.session_type === "online_mandiri"
+                        ? "Online Mandiri"
+                        : "Online Virtual"}{" "}
                     | {date} | {session.status} | Sesi #{session.id}
                   </option>
                 ))}
               </select>
 
               {availableSessions.length === 0 && (
-                <button
-                  type="button"
-                  onClick={handleCreateSession}
-                  disabled={isBusy}
-                  className="flex items-center justify-center gap-2 px-5 py-3 bg-white border border-[#74151e] text-[#74151e] rounded-xl font-bold text-sm hover:bg-red-50 disabled:opacity-50"
-                >
-                  {isCreatingSession ? (
-                    <Loader2 size={17} className="animate-spin" />
-                  ) : (
-                    <Plus size={17} />
+                <div className="space-y-3">
+                  {isManualMode && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-[11px] font-semibold text-gray-600 mb-1">
+                          Jam Mulai (Opsional)
+                        </label>
+                        <input
+                          type="time"
+                          value={startTimeInput}
+                          onChange={(e) => setStartTimeInput(e.target.value)}
+                          disabled={isBusy}
+                          className="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-sm outline-none focus:border-[#74151e]"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-gray-600 mb-1">
+                          Jam Selesai (Opsional)
+                        </label>
+                        <input
+                          type="time"
+                          value={endTimeInput}
+                          onChange={(e) => setEndTimeInput(e.target.value)}
+                          disabled={isBusy}
+                          className="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-sm outline-none focus:border-[#74151e]"
+                        />
+                      </div>
+                    </div>
                   )}
-                  Buat Sesi Pertemuan
-                </button>
+
+                  <button
+                    type="button"
+                    onClick={handleCreateSession}
+                    disabled={isBusy}
+                    className="flex items-center justify-center gap-2 px-5 py-3 bg-white border border-[#74151e] text-[#74151e] rounded-xl font-bold text-sm hover:bg-red-50 disabled:opacity-50"
+                  >
+                    {isCreatingSession ? (
+                      <Loader2 size={17} className="animate-spin" />
+                    ) : (
+                      <Plus size={17} />
+                    )}
+                    Buat Sesi Pertemuan
+                  </button>
+                </div>
               )}
 
               <p className="text-xs text-gray-400">
@@ -859,8 +947,13 @@ export default function AbsensiGuru() {
                   <p className="text-xs text-gray-400 mt-0.5">
                     {learningMode === "offline"
                       ? "Tatap muka langsung"
-                      : "Tatap muka virtual"}{" "}
-                    | {day}, {date}
+                      : learningMode === "online_mandiri"
+                        ? "Online Mandiri (otomatis dari Pre-Test)"
+                        : "Tatap muka virtual"}{" "}
+                    | {day}, {date} | Status:{" "}
+                    <span className="font-bold uppercase">
+                      {selectedSession?.status || "-"}
+                    </span>
                   </p>
                 </div>
 
@@ -965,6 +1058,7 @@ export default function AbsensiGuru() {
                                   checked={student.status === statusOption}
                                   disabled={
                                     isBusy ||
+                                    !isManualMode ||
                                     selectedSession?.status !== "open" ||
                                     student.source === "pretest"
                                   }
@@ -1007,16 +1101,20 @@ export default function AbsensiGuru() {
 
                   <div>
                     <h4 className="font-bold text-xs text-green-900">
-                      Presensi Manual Guru
+                      {isManualMode
+                        ? "Presensi Manual Guru"
+                        : "Monitoring Online Mandiri"}
                     </h4>
 
                     <p className="text-[11px] text-green-700">
-                      Data disimpan per sesi pertemuan.
+                      {isManualMode
+                        ? "Data disimpan per sesi pertemuan."
+                        : "Siswa hadir otomatis setelah submit Pre-Test."}
                     </p>
                   </div>
                 </div>
 
-                <div className="flex flex-col sm:flex-row gap-3 w-full md:w-auto">
+                <div className="flex flex-col sm:flex-row flex-wrap gap-3 w-full md:w-auto">
                   <button
                     type="button"
                     onClick={handleFetchStudents}
@@ -1027,24 +1125,40 @@ export default function AbsensiGuru() {
                     Muat Ulang
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={handleSubmitAbsensi}
-                    disabled={
-                      isBusy ||
-                      students.length === 0 ||
-                      selectedSession?.status !== "open"
-                    }
-                    className="px-8 py-3 bg-[#74151e] hover:bg-[#5a1017] text-white font-bold text-sm rounded-xl transition-all shadow-md flex items-center justify-center gap-2 disabled:opacity-50"
-                  >
-                    {isSubmitting ? (
-                      <Loader2 size={16} className="animate-spin" />
-                    ) : (
-                      <Send size={16} />
-                    )}
+                  {selectedSession?.status === "open" && (
+                    <button
+                      type="button"
+                      onClick={handleCloseSession}
+                      disabled={isBusy}
+                      className="px-5 py-3 border border-amber-600 text-amber-700 bg-amber-50 hover:bg-amber-100 font-bold text-sm rounded-xl flex items-center justify-center gap-2 disabled:opacity-50"
+                    >
+                      {isClosingSession ? (
+                        <Loader2 size={16} className="animate-spin" />
+                      ) : null}
+                      {isClosingSession ? "Menutup..." : "Tutup Sesi"}
+                    </button>
+                  )}
 
-                    {isSubmitting ? "Mengirim..." : "Kirim Absensi"}
-                  </button>
+                  {isManualMode && (
+                    <button
+                      type="button"
+                      onClick={handleSubmitAbsensi}
+                      disabled={
+                        isBusy ||
+                        students.length === 0 ||
+                        selectedSession?.status !== "open"
+                      }
+                      className="px-8 py-3 bg-[#74151e] hover:bg-[#5a1017] text-white font-bold text-sm rounded-xl transition-all shadow-md flex items-center justify-center gap-2 disabled:opacity-50"
+                    >
+                      {isSubmitting ? (
+                        <Loader2 size={16} className="animate-spin" />
+                      ) : (
+                        <Send size={16} />
+                      )}
+
+                      {isSubmitting ? "Mengirim..." : "Kirim Absensi"}
+                    </button>
+                  )}
                 </div>
               </div>
 

@@ -1,16 +1,26 @@
 import React from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { LayoutDashboard, Users, CalendarDays, Wallet, BookOpen, LogOut, Package } from 'lucide-react';
+import api from '../../api';
 
 const NavigasiAdmin = () => {
   const location = useLocation();
   const navigate = useNavigate();
 
   // FUNGSI LOGOUT
-  const handleLogout = () => {
-    if (window.confirm('Apakah Anda yakin ingin keluar?')) {
-      localStorage.clear(); // Hapus token & user info
-      navigate('/login');   // Arahkan ke login
+  const handleLogout = async () => {
+    if (!window.confirm('Apakah Anda yakin ingin keluar?')) {
+      return;
+    }
+
+    try {
+      await api.post('/logout');
+    } catch (error) {
+      console.error('Logout error:', error);
+    } finally {
+      localStorage.removeItem('auth_token');
+      localStorage.removeItem('user_info');
+      navigate('/login');
     }
   };
 

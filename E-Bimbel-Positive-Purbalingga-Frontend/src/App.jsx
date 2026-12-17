@@ -49,11 +49,35 @@ import AdminAbsensi from './components/pages/adminabsensi';
 // 2. PRIVATE ROUTE
 // =========================================
 
-const PrivateRoute = ({ children }) => {
+const getDashboardByRole = (role) => {
+  if (role === 'admin') return '/admin/dashboard';
+  if (role === 'guru') return '/dashboard-guru';
+  if (role === 'student') return '/dashboard';
+  return '/login';
+};
+
+const PrivateRoute = ({ children, allowedRoles }) => {
   const token = localStorage.getItem('auth_token');
 
   if (!token) {
     return <Navigate to="/login" replace />;
+  }
+
+  let user = null;
+  try {
+    user = JSON.parse(localStorage.getItem('user_info') || 'null');
+  } catch (e) {
+    user = null;
+  }
+
+  if (!user || !user.role) {
+    localStorage.removeItem('auth_token');
+    localStorage.removeItem('user_info');
+    return <Navigate to="/login" replace />;
+  }
+
+  if (Array.isArray(allowedRoles) && !allowedRoles.includes(user.role)) {
+    return <Navigate to={getDashboardByRole(user.role)} replace />;
   }
 
   return children;
@@ -79,50 +103,50 @@ function App() {
         {/* =========================================
             B. ROUTE SISWA
            ========================================= */}
-        <Route path="/dashboard" element={<PrivateRoute><DashboardSiswa /></PrivateRoute>} />
+        <Route path="/dashboard" element={<PrivateRoute allowedRoles={['student']}><DashboardSiswa /></PrivateRoute>} />
 
-        <Route path="/tryout" element={<PrivateRoute><TryoutSiswa /></PrivateRoute>} />
-        <Route path="/isi-tryout/:id" element={<PrivateRoute><IsiTryout /></PrivateRoute>} />
-        <Route path="/hasil-tryout" element={<PrivateRoute><HasilTryout /></PrivateRoute>} />
-        <Route path="/courses/:id" element={<PrivateRoute><Kelas /></PrivateRoute>} />
-        <Route path="/pembayaran" element={<PrivateRoute><PembayaranSiswa /></PrivateRoute>}/>
-        <Route path="/pembayaran/history" element={<PrivateRoute><HistoryPembayaran /></PrivateRoute>} />
-        <Route path="/pembayaran/detail" element={<PrivateRoute><DetailPembayaran /></PrivateRoute>} />
+        <Route path="/tryout" element={<PrivateRoute allowedRoles={['student']}><TryoutSiswa /></PrivateRoute>} />
+        <Route path="/isi-tryout/:id" element={<PrivateRoute allowedRoles={['student']}><IsiTryout /></PrivateRoute>} />
+        <Route path="/hasil-tryout" element={<PrivateRoute allowedRoles={['student']}><HasilTryout /></PrivateRoute>} />
+        <Route path="/courses/:id" element={<PrivateRoute allowedRoles={['student']}><Kelas /></PrivateRoute>} />
+        <Route path="/pembayaran" element={<PrivateRoute allowedRoles={['student']}><PembayaranSiswa /></PrivateRoute>}/>
+        <Route path="/pembayaran/history" element={<PrivateRoute allowedRoles={['student']}><HistoryPembayaran /></PrivateRoute>} />
+        <Route path="/pembayaran/detail" element={<PrivateRoute allowedRoles={['student']}><DetailPembayaran /></PrivateRoute>} />
         {/* Halaman Pembahasan */}
-        <Route path="/pembahasan-tryout/:id" element={<PrivateRoute><PembahasanTryout /></PrivateRoute>} />
-        <Route path="/rekap" element={<PrivateRoute><Rekap /></PrivateRoute>} />
-        <Route path="/historypembayaran" element={<PrivateRoute><HistoryPembayaran /></PrivateRoute>} />
-        <Route path="/profilesiswa" element={<PrivateRoute><ProfileSiswa /></PrivateRoute>}/>
+        <Route path="/pembahasan-tryout/:id" element={<PrivateRoute allowedRoles={['student']}><PembahasanTryout /></PrivateRoute>} />
+        <Route path="/rekap" element={<PrivateRoute allowedRoles={['student']}><Rekap /></PrivateRoute>} />
+        <Route path="/historypembayaran" element={<PrivateRoute allowedRoles={['student']}><HistoryPembayaran /></PrivateRoute>} />
+        <Route path="/profilesiswa" element={<PrivateRoute allowedRoles={['student']}><ProfileSiswa /></PrivateRoute>}/>
 
 
         {/* =========================================
             C. ROUTE GURU
            ========================================= */}
-        <Route path="/dashboard-guru" element={<PrivateRoute><DashboardGuru /></PrivateRoute>} />
+        <Route path="/dashboard-guru" element={<PrivateRoute allowedRoles={['guru']}><DashboardGuru /></PrivateRoute>} />
 
         {/* Halaman List Tryout */}
-        <Route path="/tryout-guru" element={<PrivateRoute><TryoutGuru /></PrivateRoute>} />
-        <Route path="/rekap-guru" element={<PrivateRoute><RekapGuru /></PrivateRoute>} />
-        <Route path="/kelas-guru/:id" element={<PrivateRoute><KelasGuru /></PrivateRoute>} />
+        <Route path="/tryout-guru" element={<PrivateRoute allowedRoles={['guru']}><TryoutGuru /></PrivateRoute>} />
+        <Route path="/rekap-guru" element={<PrivateRoute allowedRoles={['guru']}><RekapGuru /></PrivateRoute>} />
+        <Route path="/kelas-guru/:id" element={<PrivateRoute allowedRoles={['guru']}><KelasGuru /></PrivateRoute>} />
 
         {/* ✅ (FIX 404) ROUTE INPUT SOAL GURU */}
         {/* URL ini dipanggil saat Anda klik tombol "Kelola Soal" */}
         <Route
           path="/teacher/tryouts/:id/questions"
-          element={<PrivateRoute><IsiTryoutGuru /></PrivateRoute>}
+          element={<PrivateRoute allowedRoles={['guru']}><IsiTryoutGuru /></PrivateRoute>}
         />
-        <Route path="/absensi-guru" element={<PrivateRoute><AbsensiGuru /></PrivateRoute>} />
-        <Route path="/profileguru" element={<PrivateRoute><ProfileGuru /></PrivateRoute>} /> {/* Bisa pakai ProfileGuru untuk sementara */}
+        <Route path="/absensi-guru" element={<PrivateRoute allowedRoles={['guru']}><AbsensiGuru /></PrivateRoute>} />
+        <Route path="/profileguru" element={<PrivateRoute allowedRoles={['guru']}><ProfileGuru /></PrivateRoute>} /> {/* Bisa pakai ProfileGuru untuk sementara */}
 
 
         {/* =========================================
             D. ROUTE ADMIN
            ========================================= */}
-        <Route path="/admin/dashboard" element={<PrivateRoute><DashboardAdmin /></PrivateRoute>} />
-        <Route path="/admin/paket" element={<PrivateRoute><AdminPaket /></PrivateRoute>} />
-        <Route path="/admin/pembayaran" element={<PrivateRoute><AdminPembayaran /></PrivateRoute>} />
-        <Route path="/admin/pengguna" element={<PrivateRoute><AdminPengguna /></PrivateRoute>} />
-        <Route path="/admin/absensi" element={<PrivateRoute><AdminAbsensi /></PrivateRoute>} />
+        <Route path="/admin/dashboard" element={<PrivateRoute allowedRoles={['admin']}><DashboardAdmin /></PrivateRoute>} />
+        <Route path="/admin/paket" element={<PrivateRoute allowedRoles={['admin']}><AdminPaket /></PrivateRoute>} />
+        <Route path="/admin/pembayaran" element={<PrivateRoute allowedRoles={['admin']}><AdminPembayaran /></PrivateRoute>} />
+        <Route path="/admin/pengguna" element={<PrivateRoute allowedRoles={['admin']}><AdminPengguna /></PrivateRoute>} />
+        <Route path="/admin/absensi" element={<PrivateRoute allowedRoles={['admin']}><AdminAbsensi /></PrivateRoute>} />
 
 
         {/* =========================================

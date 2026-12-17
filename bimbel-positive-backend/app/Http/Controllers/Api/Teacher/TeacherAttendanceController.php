@@ -42,13 +42,17 @@ class TeacherAttendanceController extends Controller
     | HELPER: MODE SESI
     |--------------------------------------------------------------------------
     */
-    private function modeFromSession(ClassSession $session): string
+    private function modeFromSession(ClassSession $session, bool $allowOnlineMandiri = false): string
     {
         if ($session->session_type === 'offline') {
             return 'offline';
         }
 
         if ($session->session_type === 'online_virtual') {
+            return 'online';
+        }
+
+        if ($allowOnlineMandiri && $session->session_type === 'online_mandiri') {
             return 'online';
         }
 
@@ -146,7 +150,7 @@ class TeacherAttendanceController extends Controller
             $session = $course->classSessions()
                 ->findOrFail($data['session_id']);
 
-            $expectedMode = $this->modeFromSession($session);
+            $expectedMode = $this->modeFromSession($session, true);
 
             if ($expectedMode !== $data['mode']) {
                 throw ValidationException::withMessages([
@@ -468,7 +472,7 @@ class TeacherAttendanceController extends Controller
             abort(404, 'Sesi tidak ditemukan.');
         }
 
-        $mode = $this->modeFromSession($session);
+        $mode = $this->modeFromSession($session, true);
 
         $students = $this->studentQuery(
             $session->course,
@@ -651,6 +655,167 @@ class TeacherAttendanceController extends Controller
                 ],
             ], 201);
         });
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | 7. PERBARUI WAKTU / STATUS SESI PERTEMUAN
+    | PUT /api/teacher/attendance/sessions/{sessionId}
+    |--------------------------------------------------------------------------
+    */
+    public function updateSession(Request $request, int $sessionId)
+    {
+        $data = $request->validate([
+            'starts_at' => ['nullable', 'date'],
+            'ends_at' => ['nullable', 'date', 'after:starts_at'],
+            'status' => ['sometimes', Rule::in(['scheduled', 'open', 'closed'])],
+        ]);
+
+        if (!empty($data['ends_at']) && empty($data['starts_at'])) {
+            throw ValidationException::withMessages([
+                'starts_at' => ['Waktu mulai harus diisi jika waktu selesai diisi.'],
+            ]);
+        }
+
+        $session = ClassSession::with('course')->findOrFail($sessionId);
+
+        if (!$session->course || (int) $session->course->teacher_id !== (int) $request->user()->id) {
+            abort(404, 'Sesi tidak ditemukan.');
+        }
+
+        if (!empty($data['starts_at'])) {
+            $startDate = Carbon::parse($data['starts_at'])->toDateString();
+            $sessionDate = Carbon::parse($session->session_date)->toDateString();
+            if ($startDate !== $sessionDate) {
+                throw ValidationException::withMessages([
+                    'starts_at' => ['Tanggal waktu mulai harus sesuai tanggal sesi.'],
+                ]);
+            }
+        }
+
+        $updatePayload = [];
+        if (array_key_exists('starts_at', $data)) {
+            $updatePayload['starts_at'] = $data['starts_at'];
+        }
+        if (array_key_exists('ends_at', $data)) {
+            $updatePayload['ends_at'] = $data['ends_at'];
+        }
+        if (isset($data['status'])) {
+            $updatePayload['status'] = $data['status'];
+        }
+
+        $session->update($updatePayload);
+
+        return response()->json([
+            'message' => 'Sesi pertemuan berhasil diperbarui.',
+            'data' => $session->fresh(),
+        ]);
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | 8. TUTUP SESI PERTEMUAN (+ OPSIONAL TANDAI ALPHA OTOMATIS)
+    | POST /api/teacher/attendance/sessions/{sessionId}/close
+    |--------------------------------------------------------------------------
+    */
+    public function closeSession(Request $request, int $sessionId)
+    {
+        $data = $request->validate([
+            'mark_absent_alpha' => ['nullable', 'boolean'],
+        ]);
+
+        $markAbsentAlpha = (bool) ($data['mark_absent_alpha'] ?? true);
+
+        $result = DB::transaction(function () use ($request, $sessionId, $markAbsentAlpha) {
+            $session = ClassSession::with('course')
+                ->lockForUpdate()
+                ->findOrFail($sessionId);
+
+            if (!$session->course || (int) $session->course->teacher_id !== (int) $request->user()->id) {
+                abort(404, 'Sesi tidak ditemukan.');
+            }
+
+            if ($session->status === 'closed') {
+                throw ValidationException::withMessages([
+                    'session' => ['Sesi pertemuan sudah ditutup sebelumnya.'],
+                ]);
+            }
+
+            $session->update(['status' => 'closed']);
+
+            $alphaMarked = 0;
+
+            if ($markAbsentAlpha) {
+                $mode = $this->modeFromSession($session, true);
+                $studentIds = $this->studentQuery($session->course, $mode)
+                    ->pluck('users.id');
+
+                $existingUserIds = Attendance::where('class_session_id', $session->id)
+                    ->pluck('user_id')
+                    ->all();
+
+                $existingLookup = array_flip($existingUserIds);
+
+                foreach ($studentIds as $studentId) {
+                    if (isset($existingLookup[$studentId])) {
+                        continue;
+                    }
+
+                    Attendance::create([
+                        'user_id' => $studentId,
+                        'course_id' => $session->course_id,
+                        'class_session_id' => $session->id,
+                        'status' => 'Alpha',
+                        'source' => 'manual',
+                        'recorded_by' => $request->user()->id,
+                        'waktu_absen' => now(),
+                        'keterangan' => 'Alpha otomatis saat sesi ditutup.',
+                    ]);
+                    $alphaMarked++;
+                }
+            }
+
+            return [
+                'session' => $session->fresh(),
+                'alpha_marked' => $alphaMarked,
+            ];
+        });
+
+        return response()->json([
+            'message' => 'Sesi pertemuan berhasil ditutup.',
+            'data' => $result['session'],
+            'alpha_marked' => $result['alpha_marked'],
+        ]);
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | 9. HAPUS SESI PERTEMUAN (JIKA BELUM ADA ABSENSI / PRE-TEST)
+    | DELETE /api/teacher/attendance/sessions/{sessionId}
+    |--------------------------------------------------------------------------
+    */
+    public function destroySession(Request $request, int $sessionId)
+    {
+        $session = ClassSession::with('course')->findOrFail($sessionId);
+
+        if (!$session->course || (int) $session->course->teacher_id !== (int) $request->user()->id) {
+            abort(404, 'Sesi tidak ditemukan.');
+        }
+
+        $hasAttendances = Attendance::where('class_session_id', $session->id)->exists();
+        $hasTryouts = \App\Models\Tryout::where('class_session_id', $session->id)->exists();
+
+        if ($hasAttendances || $hasTryouts) {
+            return response()->json([
+                'message' => 'Sesi tidak dapat dihapus karena sudah memiliki data absensi atau Pre-Test.',
+            ], 409);
+        }
+
+        $session->delete();
+
+        return response()->json([
+            'message' => 'Sesi pertemuan berhasil dihapus.',
+        ]);
     }
 
 }

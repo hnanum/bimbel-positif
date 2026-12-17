@@ -808,7 +808,7 @@ const AdminPengguna = () => {
                 onChange={handleInputChange}
                 className="w-full px-4 py-3 border border-gray-300 rounded-lg text-gray-700 focus:ring-2 focus:ring-[#67051a] focus:outline-none transition-all"
                 placeholder={
-                  isEdit ? "Biarkan kosong jika tetap" : "Minimal 6 karakter"
+                  isEdit ? "Biarkan kosong jika tetap" : "Minimal 8 karakter"
                 }
               />
 

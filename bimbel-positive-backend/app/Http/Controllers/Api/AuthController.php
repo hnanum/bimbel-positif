@@ -15,43 +15,35 @@ class AuthController extends Controller
     // =========================================================================
     
 
-public function register(Request $request)
-{
-    $request->merge([
-        'role' => $request->input('role') ?: 'student',
-    ]);
+    public function register(Request $request)
+    {
+        $request->merge([
+            'role' => $request->input('role') ?: 'student',
+        ]);
 
-    $validated = $request->validate([
-        'name' => 'required|string|max:255',
-        'email' => 'required|string|email|max:255|unique:users,email',
-        'password' => 'required|string|min:8|confirmed',
-        'phone' => 'nullable|string|max:20',
-        'role' => 'required|in:student,guru',
-        'jenis_pembelajaran' => 'required_if:role,student|nullable|in:online,offline',
-    ]);
+        $validated = $request->validate([
+            'name' => 'required|string|max:255',
+            'email' => 'required|string|email|max:255|unique:users,email',
+            'password' => 'required|string|min:8|confirmed',
+            'phone' => 'nullable|string|max:20',
+            'role' => 'required|in:student',
+            'jenis_pembelajaran' => 'required|in:online,offline',
+        ]);
 
-    $role = $validated['role'];
+        $user = User::create([
+            'name' => $validated['name'],
+            'email' => $validated['email'],
+            'phone' => $validated['phone'] ?? null,
+            'password' => Hash::make($validated['password']),
+            'role' => 'student',
+            'jenis_pembelajaran' => $validated['jenis_pembelajaran'],
+        ]);
 
-    $user = User::create([
-        'name' => $validated['name'],
-        'email' => $validated['email'],
-        'phone' => $validated['phone'] ?? null,
-        'password' => Hash::make($validated['password']),
-        'role' => $role,
-        'jenis_pembelajaran' => $role === 'student'
-            ? $validated['jenis_pembelajaran']
-            : null,
-    ]);
-
-    $token = $user->createToken('auth_token')->plainTextToken;
-
-    return response()->json([
-        'message' => 'Registrasi berhasil',
-        'access_token' => $token,
-        'token_type' => 'Bearer',
-        'user' => $user,
-    ], 201);
-}
+        return response()->json([
+            'message' => 'Registrasi berhasil. Silakan login.',
+            'user' => $user,
+        ], 201);
+    }
 
     // =========================================================================
     // 2. LOGIN

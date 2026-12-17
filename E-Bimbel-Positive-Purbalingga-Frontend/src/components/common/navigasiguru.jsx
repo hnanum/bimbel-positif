@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { Bell, Check } from 'lucide-react';
+import api from '../../api';
 
 export default function NavigasiGuru() {
     const navigate = useNavigate();
@@ -45,10 +46,16 @@ export default function NavigasiGuru() {
         avatar: getAvatarUrl() 
     };
 
-    const handleLogout = () => {
-        localStorage.removeItem('auth_token');
-        localStorage.removeItem('user_info');
-        navigate('/login');
+    const handleLogout = async () => {
+        try {
+            await api.post('/logout');
+        } catch (error) {
+            console.error('Logout error:', error);
+        } finally {
+            localStorage.removeItem('auth_token');
+            localStorage.removeItem('user_info');
+            navigate('/login');
+        }
     };
 
     const isActive = (path) => location.pathname === path;

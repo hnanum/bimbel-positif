@@ -223,13 +223,19 @@ export default function KelasGuru() {
     const fetchCourseData = async () => {
         try {
             setLoading(true);
-            // Menggunakan endpoint /courses/{id} untuk mengambil detail kelas + mingguan + materi
-            const response = await api.get(`/courses/${id}`);
+            // Menggunakan endpoint /teacher/courses/{id} agar hanya kelas yang diampu guru
+            const response = await api.get(`/teacher/courses/${id}`);
             const data = response.data;
+
+            const resolvedImage = !data.image
+                ? "https://images.unsplash.com/photo-1513258496098-dad7f8795d53?q=80&w=2070"
+                : data.image.startsWith("http") || data.image.startsWith("/assets/")
+                    ? data.image
+                    : `http://127.0.0.1:8000${data.image.startsWith("/") ? "" : "/"}${data.image}`;
 
             setCourseInfo({
                 title: data.title,
-                image: data.image || "https://images.unsplash.com/photo-1513258496098-dad7f8795d53?q=80&w=2070" // Fallback jika image null
+                image: resolvedImage
             });
             setWeeks(data.weeks || []); // Pastikan weeks tidak null
             

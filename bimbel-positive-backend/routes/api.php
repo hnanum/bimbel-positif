@@ -104,6 +104,8 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/tryouts/{id}/import-questions', [TeacherTryout::class, 'importQuestions']); // IMPORT SOAL DARI CSV EXCEL
 
         // Manajemen Materi
+        Route::get('/courses', [TeacherCourse::class, 'index']);
+        Route::get('/courses/{courseId}', [TeacherCourse::class, 'show']);
         Route::post('/courses/{courseId}/weeks', [TeacherCourse::class, 'storeWeek']);
         Route::post('/weeks/{weekId}/materials', [TeacherCourse::class, 'storeMaterial']);
 
@@ -112,6 +114,9 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/attendance/classes', [TeacherAttendance::class, 'classes']); // Daftar kelas yang diampu guru
         Route::get('/attendance/classes/{courseId}/sessions', [TeacherAttendance::class, 'sessions']); // Daftar pertemuan pada kelas
         Route::post('/attendance/classes/{courseId}/sessions', [TeacherAttendance::class, 'storeSession']); // Buat pertemuan untuk absensi manual
+        Route::put('/attendance/sessions/{sessionId}', [TeacherAttendance::class, 'updateSession']); // Edit jam/status sesi
+        Route::post('/attendance/sessions/{sessionId}/close', [TeacherAttendance::class, 'closeSession']); // Tutup sesi + opsional alpha otomatis
+        Route::delete('/attendance/sessions/{sessionId}', [TeacherAttendance::class, 'destroySession']); // Hapus sesi kosong
         Route::post('/attendance/sessions/{sessionId}/submit', [TeacherAttendance::class, 'submit']); // Simpan status kehadiran siswa
         Route::get('/attendance/sessions/{sessionId}/teacher-check-in', [TeacherAttendance::class, 'teacherCheckInStatus']); //Membaca status check-in guru
         Route::post('/attendance/sessions/{sessionId}/teacher-check-in', [TeacherAttendance::class, 'teacherCheckIn']); // Menyimpan check-in guru

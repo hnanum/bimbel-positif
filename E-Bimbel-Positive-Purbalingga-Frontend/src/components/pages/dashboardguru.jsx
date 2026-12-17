@@ -16,6 +16,14 @@ import api from '../../api';
 
 // ==========================================
 
+const resolveCourseImage = (image) => {
+    if (!image) return "/assets/class-default.jpg";
+    if (image.startsWith("http://") || image.startsWith("https://") || image.startsWith("/assets/")) {
+        return image;
+    }
+    return `http://127.0.0.1:8000${image.startsWith("/") ? "" : "/"}${image}`;
+};
+
 const ClassCardGuru = ({ id, title, mentor, schedule, image }) => {
 
     const navigate = useNavigate();
@@ -46,7 +54,7 @@ const ClassCardGuru = ({ id, title, mentor, schedule, image }) => {
 
                 <img
 
-                    src={image || "/assets/class-default.jpg"}
+                    src={resolveCourseImage(image)}
 
                     alt={title}
 
@@ -176,11 +184,11 @@ export default function DashboardGuru() {
 
             try {
 
-                // Menggunakan endpoint public courses (atau buat endpoint khusus /teacher/courses di backend jika butuh filter spesifik)
+                // Ambil hanya kelas yang diampu guru yang sedang login
 
-                const response = await api.get('/courses');
+                const response = await api.get('/teacher/courses');
 
-                setCourses(response.data);
+                setCourses(Array.isArray(response.data) ? response.data : []);
 
                 setLoading(false);
 
